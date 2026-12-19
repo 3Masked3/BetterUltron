@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+*keys.env
+backups/
+*session.json
+.*instance.json
+*.new
+*.local
