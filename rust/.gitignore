@@ -1,0 +1,4 @@
+/target/
+*.tmp
+*.dpapi
+settings.toml

@@ -1,5 +1,7 @@
 # BetterUltron
 
+The [native Rust edition](rust/README.md) is in Phase 1. Its Windows settings app builds independently of the Python edition described below.
+
 [![DeskDive: Rust engine](https://img.shields.io/badge/DeskDive-Rust%20engine-CE412B?logo=rust)](https://github.com/lymvista/DeskDive)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-4059AD)](LICENSE)
 [![NVIDIA NIM: optional](https://img.shields.io/badge/NVIDIA%20NIM-optional-76B900?logo=nvidia)](https://build.nvidia.com/)
