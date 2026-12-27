@@ -177,7 +177,7 @@ def start_instance_server(app, folder):
                     client.settimeout(.6)
                     data=client.makefile('rb').readline(120)
                     supplied,_,action=data.strip().partition(b' ')
-                    if hmac.compare_digest(supplied,token) and action in (b'ping',b'show',b'restart'):
+                    if hmac.compare_digest(supplied,token) and action in (b'ping',b'show',b'restart',b'ghost'):
                         if action!=b'ping':
                             inbox.put(action)
                         client.sendall(b'ok\n')
@@ -204,6 +204,8 @@ def start_instance_server(app, folder):
             action=inbox.get()
             if action==b'show':
                 app.show_from_tray()
+            elif action==b'ghost':
+                app.activate_ghost(True)
             elif not restart_scheduled:
                 restart_scheduled=True
                 QTimer.singleShot(60,restart)

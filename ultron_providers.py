@@ -1,8 +1,10 @@
 import base64
 import ctypes
 import json
+import os
 import uuid
 from ctypes import wintypes
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from PySide6.QtCore import QSettings
@@ -64,6 +66,40 @@ def endpoint_for(profile_id):
     sealed=settings.value('providerKey/'+profile_id,'')
     if not sealed:raise RuntimeError('Ainda falta salvar a chave deste provedor.')
     return item['url'],item['model'],protect(base64.b64decode(sealed),True).decode('utf-8')
+
+
+def nvidia_key(settings=None):
+    """Resolve NVIDIA credentials for both chat and desktop vision."""
+    if key := os.environ.get('NVIDIA_API_KEY', '').strip():
+        return key
+    if settings is None:
+        settings = QSettings('Ultron', 'Local')
+    entries = profiles(settings)
+    selected = settings.value('nvidiaModel', '')
+    candidates = sorted(entries, key=lambda name: name != selected)
+    for profile_id in candidates:
+        item = entries[profile_id]
+        if not isinstance(item, dict) or str(item.get('url', '')).rstrip('/') != ENDPOINTS['NVIDIA']:
+            continue
+        sealed = settings.value('providerKey/' + profile_id, '')
+        if sealed:
+            try:
+                key = protect(base64.b64decode(sealed, validate=True), True).decode('utf-8').strip()
+            except (OSError, ValueError):
+                continue
+            if key:
+                return key
+
+    legacy_path = Path.home() / '.betterultron' / 'cloud-keys.env'
+    try:
+        lines = legacy_path.read_text(encoding='utf-8-sig').splitlines()
+    except (OSError, ValueError):
+        return ''
+    for line in lines:
+        name, _, value = line.partition('=')
+        if name.strip() == 'NVIDIA_API_KEY':
+            return value.strip()
+    return ''
 
 
 class ProvidersDialog(QDialog):

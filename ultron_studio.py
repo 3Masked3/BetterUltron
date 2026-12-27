@@ -15,6 +15,8 @@ from PySide6.QtWidgets import (
     QLabel, QLineEdit, QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QSplitter,
     QGraphicsDropShadowEffect, QStackedWidget, QTabWidget, QVBoxLayout, QWidget,
 )
+from ultron_activity import ActivityPanel
+from ultron_personality import theme_color
 
 ROBLOX = Path.home() / 'AppData/Local/Roblox/Versions'
 EXTENSIONS = {'.py', '.js', '.jsx', '.ts', '.tsx', '.lua', '.luau', '.md', '.html',
@@ -39,9 +41,9 @@ class DiffColors(QSyntaxHighlighter):
         for prefix, color in (('+++','#c9bdff'),('---','#c9bdff'),('@@','#a4b9ff'),('+','#8fe3ad'),('-','#ff8e9a')):
             if text.startswith(prefix):
                 style=QTextCharFormat()
-                style.setForeground(QColor(color))
+                style.setForeground(QColor(theme_color(color)))
                 if prefix=='+':style.setBackground(QColor('#173327'))
-                elif prefix=='-':style.setBackground(QColor('#3d1f2a'))
+                elif prefix=='-':style.setBackground(QColor(theme_color('#3d1f2a')))
                 self.setFormat(0,len(text),style)
                 break
 
@@ -267,7 +269,8 @@ class CodeWorkspace(QWidget):
         glow=QGraphicsDropShadowEffect(glyph)
         glow.setBlurRadius(48)
         glow.setOffset(0,0)
-        glow.setColor(QColor('#d4445f'))
+        glow.setProperty('themeGlow','#d4445f')
+        glow.setColor(QColor(theme_color('#d4445f')))
         glyph.setGraphicsEffect(glow)
         intro.addWidget(glyph)
         title=QLabel('Comece com um projeto',alignment=Qt.AlignCenter)
@@ -352,6 +355,8 @@ class CodeWorkspace(QWidget):
         right=QVBoxLayout(assistant)
         right.setContentsMargins(13,13,13,13)
         right.addWidget(QLabel('Tarefa de código',objectName='codeSection'))
+        self.live_activity=ActivityPanel('Pronto para analisar o projeto')
+        right.addWidget(self.live_activity)
         context=QLabel('Usa o arquivo aberto e os nomes dos arquivos como contexto.')
         context.setObjectName('codeMuted')
         context.setWordWrap(True)
@@ -364,7 +369,7 @@ class CodeWorkspace(QWidget):
         right.addWidget(self.activity,1)
         self.instructions = QPlainTextEdit()
         self.instructions.setObjectName('codePrompt')
-        self.instructions.setFixedHeight(95)
+        self.instructions.setFixedHeight(102)
         self.instructions.setPlaceholderText('O que quer mudar no projeto?')
         right.addWidget(self.instructions)
         self.button(right, 'Propor alterações', self.propose,'codePrimary')
@@ -376,7 +381,7 @@ class CodeWorkspace(QWidget):
         body.addWidget(explorer)
         body.setStretchFactor(0,2)
         body.setStretchFactor(1,3)
-        body.setSizes([265,415,190])
+        body.setSizes([330,455,180])
         QShortcut(QKeySequence.Save,self,activated=self.save,context=Qt.WidgetWithChildrenShortcut)
         QShortcut(QKeySequence('Ctrl+Return'),self.instructions,activated=self.propose)
         studio = QWidget()
@@ -433,6 +438,7 @@ class CodeWorkspace(QWidget):
             return
         self.working = True
         self.status.setText(title)
+        if self.tabs.currentIndex()==0:self.live_activity.begin(title)
 
         def worker():
             try:
@@ -445,8 +451,15 @@ class CodeWorkspace(QWidget):
     def poll(self):
         while not self.events.empty():
             later, result, error = self.events.get_nowait()
+            if later=='progress':
+                self.live_activity.advance(result)
+                self.activity.addItem(result)
+                self.activity.scrollToBottom()
+                continue
             self.working = False
             self.status.setText(error or '')
+            if self.live_activity.state=='working':
+                self.live_activity.end(error or 'Etapa concluída',bool(error))
             if later:
                 later(result)
 
@@ -590,6 +603,7 @@ class CodeWorkspace(QWidget):
         except (ValueError,OSError) as e:self.status.setText(str(e))
 
     def propose(self):
+        if self.working:return
         task=self.instructions.toPlainText().strip()
         if not self.root or not task:
             self.status.setText('Escolha uma pasta e descreva a alteração.')
@@ -611,13 +625,19 @@ class CodeWorkspace(QWidget):
             +json.dumps(dict(task=task, files=names, open_file=selected, content=active_text),ensure_ascii=False)
         )
         model=self.owner.model_picker.currentData()
-        self.pending.clear()
-        self.apply_button.setEnabled(False)
-
         def run():
-            reply=self.request_ai(prompt,model)
-            reply=re.sub(r'^\s*' + chr(96)*3 + r'(?:json)?\s*|\s*' + chr(96)*3 + r'\s*$','',reply)
-            data=json.loads(reply)
+            self.events.put(('progress','Enviando pedido e contexto do projeto ao modelo selecionado',None))
+            for request in (prompt,prompt+'\nA resposta anterior não pôde ser lida. Retorne um único objeto JSON válido, sem comentários ou texto ao redor.'):
+                reply=self.request_ai(request,model)
+                reply=re.sub(r'^\s*```(?:json)?\s*|\s*```\s*$','',reply,flags=re.IGNORECASE)
+                try:
+                    data=json.loads(reply)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(data,dict) and ('files' in data or 'need' in data):break
+            else:
+                raise ValueError('O modelo não devolveu uma proposta JSON válida. Tente um pedido menor ou outro modelo.')
+            self.events.put(('progress','Conferindo caminhos, conteúdo e formato dos arquivos',None))
             if data.get('need'):raise ValueError('Abra este arquivo e repita o pedido: '+str(data['need']))
             changes=[]
             used=set()
@@ -625,6 +645,8 @@ class CodeWorkspace(QWidget):
             if not isinstance(entries,list) or not 1<=len(entries)<=8:
                 raise ValueError('A proposta deve conter de um a oito arquivos.')
             for item in entries:
+                if not isinstance(item,dict) or not isinstance(item.get('path'),str) or 'content' not in item:
+                    raise ValueError('Cada arquivo proposto precisa ter um caminho e conteúdo.')
                 path=project_file(root,item['path'])
                 if path in used or (path.exists() and path.relative_to(root).as_posix()!=selected):
                     raise ValueError('Abra o arquivo existente para que o modelo possa revisá-lo antes de editar.')
@@ -649,6 +671,7 @@ class CodeWorkspace(QWidget):
             self.activity.show()
             self.activity.addItem('Pedido · '+task.replace('\n',' '))
             self.activity.addItem(f'Ultron · proposta para {len(changes)} arquivo(s)')
+            self.live_activity.end(f'Proposta pronta · {len(changes)} arquivo(s) para revisar')
             checks=sorted({check for path,_,after in changes if (check:=validate_project_change(path,after))})
             if checks:self.activity.addItem('Validação local · '+', '.join(checks))
             self.activity.scrollToBottom()
@@ -669,6 +692,7 @@ class CodeWorkspace(QWidget):
             self.review_view.setPlainText(result)
             self.editor_tabs.setCurrentIndex(2)
             self.activity.addItem('Revisão · parecer disponível')
+            self.live_activity.end('Parecer do agente de revisão disponível')
         self.task('Agente Revisão está analisando…',
                   lambda:self.request_ai(request,model,'review'),done)
 
@@ -691,6 +715,7 @@ class CodeWorkspace(QWidget):
                 applied.append(path.name)
             if self.current:self.editor.setPlainText(read_file(self.current))
             self.status.setText(f'{len(applied)} arquivo(s) atualizado(s).')
+            self.live_activity.end(f'{len(applied)} arquivo(s) gravado(s) no projeto')
             self.activity.addItem(f'Aplicado · {len(applied)} arquivo(s)')
             self.activity.scrollToBottom()
         except (ValueError,OSError) as e:self.status.setText(f'{len(applied)} arquivo(s) aplicado(s). {e}')

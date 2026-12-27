@@ -1,0 +1,11 @@
+[ultron]
+accent = "#FF1744"
+background = "#100A0E"
+bloom = 1.0
+wave = 1.0
+
+[jarvis]
+accent = "#00E5FF"
+background = "#06141D"
+bloom = 1.0
+wave = 1.0

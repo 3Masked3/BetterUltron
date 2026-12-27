@@ -1,0 +1,11 @@
+version = 1
+
+# BetterUltron uses DeskDive for observation and its native overlay.
+[control]
+execution_mode = "guide"
+
+[ui]
+hud_style = "pill"
+hud_anchor = "top-right"
+hud_scale = 0.75
+share_annotations = false

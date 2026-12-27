@@ -9,7 +9,8 @@ ALIASES = {
     'Blockbench': r'block\s*bench|bloc\s*bench|block\s*b[eé]nch',
     'Roblox Studio': r'roblox\s*studio|roblox\s*est[uú]dio',
 }
-VOCABULARY = ', '.join(ALIASES) + ', Ultron, Godhuman, Electric Claw, Minecraft, Luau, Fabric, NeoForge'
+VOCABULARY = (', '.join(ALIASES) + ', Ultron, Jarvis, Masked, Dom Pedro I, Dom Pedro II, '
+              'Godhuman, Electric Claw, Minecraft, Luau, Fabric, NeoForge')
 LANGUAGE_OPTIONS = {
     'Português + termos em inglês':'mixed',
     'Detectar idioma':'auto',
@@ -34,6 +35,17 @@ def normalize_terms(text):
     result=''.join(protected)
     return re.sub(r'^\s*(?:ultram|ultronh)(?=\s*[,!:]|\s+(?:abra|abre|explique|me diga))',
                   'Ultron',result,flags=re.IGNORECASE)
+
+
+def normalize_transcript(text):
+    text=normalize_terms(text)
+    names=(
+        (r'\bdom\s+pedro\s+(?:ii|2|segund[oa]|dois)(?![\w-])','Dom Pedro II'),
+        (r'\bdom\s+pedro\s+(?:i|1|primeir[oa]|um)(?![\w-])','Dom Pedro I'),
+    )
+    for pattern,name in names:
+        text=re.sub(pattern,name,text,flags=re.IGNORECASE)
+    return text
 
 
 def english_sentence(text):

@@ -48,14 +48,41 @@ def active_skills(question, has_sources=False):
     return ['Fatos e ações',*selected[:4]]
 
 
-def skill_prompt(question, preferences='', has_sources=False):
+def skill_prompt(question, preferences='', has_sources=False, profile=None, greeting=''):
     sections=read_skills()
     names=active_skills(question,has_sources)
     rules='\n\n'.join(f'{name}\n{sections[name]}' for name in names)
     if preferences:
         rules+='\n\nPreferências locais do usuário (tom, formato e prioridades):\n'+preferences[:2200]
     rules+='\nAplique estas skills sem alterar o formato solicitado. Registre o uso de ferramentas apenas a partir dos resultados fornecidos pela interface.'
+    if profile is not None:
+        from ultron_personality import identity_rules
+
+        label='Identidade · '+profile.name
+        rules+='\n\n'+label+'\n'+profile.style+' '+identity_rules(profile)
+        if greeting:
+            rules+=f' Neste primeiro contato, use “{greeting}” quando couber. Preserve formatos como código e JSON.'
+        elif profile.name=='Jarvis':
+            rules+=' Em conversa já iniciada, use “senhor” com naturalidade e cumprimente quando o usuário cumprimentar.'
+        names=[label,*names]
     return rules,names
+
+
+def desktop_progress(slot, status, personality):
+    if personality == 'jarvis':
+        return 'Vou conferir a tela, senhor.' if slot == 'vision' else status + ', senhor.'
+    return 'Analisando a tela.' if slot == 'vision' else status + '.'
+
+
+def desktop_vision_prompt(profile, source):
+    from ultron_personality import identity_rules
+
+    rules = read_skills()['Uso do computador']
+    capture = 'DeskDive' if source == 'deskdive' else 'captura local do Qt'
+    return (f'{profile.style} {identity_rules(profile)}\n{rules}\n'
+            f'A interface forneceu somente uma imagem via {capture}. '
+            'Responda em português brasileiro em até duas frases sobre o que está visível. '
+            'Se a imagem for insuficiente, indique o que não pôde verificar.')
 
 
 def calculate(question):
